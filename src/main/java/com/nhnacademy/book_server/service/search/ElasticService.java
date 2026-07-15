@@ -103,7 +103,8 @@ public class ElasticService {
         return Query.of(q -> q.bool(b -> b
                 .must(multiMatch) // 일단 검색어는 포함되어야 함
                 .should(s -> s.match(m -> m
-                        .field("title.enum") // 매핑에 있는 keyword 타입 필드 사용
+                        .field("title.keyword")   // enum → keyword
+                        // 매핑에 있는 keyword 타입 필드 사용
                         .query(keyword)
                         .boost(2000.0f)      // [Kick] 제목이 정확히 일치하면 점수 +2000점
                 ))
@@ -232,7 +233,19 @@ public class ElasticService {
                 throw new BusinessException(ErrorCode.EXTERNAL_SERVER_ERROR);
             }
         } catch (IOException e) {
-            log.error("Elasticsearch Bulk Indexing IO Error: {}", e.getMessage(), e);
+            log.error("Elastiui-MacBookPro book_server % curl -X DELETE \"localhost:9200/high-five\"\n" +
+                    "\n" +
+                    "{\"acknowledged\":true}%                                                                                                                                                                                                                  \n" +
+                    "hyejun0209icloud.com@hyejun-ui-MacBookPro book_server % curl -s \"localhost:9200/_cat/indices\"\n" +
+                    "hyejun0209icloud.com@hyejun-ui-MacBookPro book_server % git log --oneline --follow -- src/main/resources/Elastic/analysis/high-five.json\n" +
+                    "\n" +
+                    "eaa0fb5 :sparkles: feat:검색 리팩토링 작업\n" +
+                    "e76c8d2 pull commit\n" +
+                    "c932219 commit testf\n" +
+                    "1fd58d8 commit testf\n" +
+                    "f19c1a8 :bug: feature/pre-dev 충돌 해결!!!!!\n" +
+                    "efc11e0 feat: elastic api commit\n" +
+                    "9924a2f feat: elastic api commitcsearch Bulk Indexing IO Error: {}", e.getMessage(), e);
             throw new BusinessException(ErrorCode.EXTERNAL_SERVER_ERROR);
         }
     }

@@ -14,7 +14,6 @@ public interface StockHeldRepository extends JpaRepository<StockHeld, Long> {
 
     List<StockHeld> findAllByOrderKeyAndBook_IdIn(String orderKey, List<Long> bookIds);
 
-
     // 선점 되어있는 특정 책의 총 수량 조회
     @Query("SELECT COALESCE(SUM(s.quantity), 0) FROM StockHeld s WHERE s.book.id = :bookId")
     Integer sumHeldQuantityByBookId(@Param("bookId") Long bookId);

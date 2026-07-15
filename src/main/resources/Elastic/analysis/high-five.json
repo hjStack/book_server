@@ -9,7 +9,11 @@
       "tokenizer": {
         "nori_user_dict": {
           "type": "nori_tokenizer",
-          "decompound_mode": "mixed"
+          "decompound_mode": "mixed",
+          "user_dictionary_rules": [
+            "등반",
+            "등반기 등반 기"
+          ]
         }
       },
       "filter": {
@@ -50,7 +54,10 @@
       "title": {
         "type": "text",
         "analyzer": "korean_html_analyzer",
-        "search_analyzer": "korean_html_analyzer"
+        "search_analyzer": "korean_html_analyzer",
+        "fields": {
+          "keyword": { "type": "keyword", "ignore_above": 256 }
+        }
       },
       "author": { "type": "text", "analyzer": "korean_html_analyzer" },
       "publisher": { "type": "text", "analyzer": "korean_html_analyzer" },

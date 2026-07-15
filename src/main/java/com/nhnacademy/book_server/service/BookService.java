@@ -198,6 +198,7 @@ public class BookService {
     // 2. 신간 추천 (리팩토링)
     // ----------------------------------------------------------------
     // key를 단순 문자열 'default'로 고정하여 하나의 리스트만 캐싱
+
     @Cacheable(value = "newBooks", key = "'default'")
     @Transactional(readOnly = true)
     public List<BookResponse> getNewBooks() {

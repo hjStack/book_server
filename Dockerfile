@@ -11,3 +11,6 @@ WORKDIR /app
 COPY target/*.jar app.jar
 
 CMD ["java", "-Duser.timezone=Asia/Seoul", "-jar", "app.jar"]
+
+FROM docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+RUN bin/elasticsearch-plugin install --batch analysis-nori
