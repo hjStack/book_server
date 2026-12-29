@@ -50,7 +50,7 @@
 ### Redis 인기 도서 랭킹 리팩토링
 
 - 브랜치: [`refactor/redis-book-ranking`](https://github.com/hjStack/book_server/tree/refactor/redis-book-ranking)
-- 변경 내역: [`dev`와 비교](https://github.com/hjStack/book_server/compare/dev...refactor/redis-book-ranking)
+- 변경 내역: [리팩토링 전과 비교](https://github.com/hjStack/book_server/compare/f88f61369d0c0502421e4fe318b57d0cddc2884d...refactor/redis-book-ranking)
 
 | 문제 | 개선 |
 | --- | --- |
@@ -100,11 +100,11 @@ mvn test -Dtest=PopularBooksApiBenchmark    # 인기 도서 API (개선 후)
 mvn test -Dtest=BookRankingBenchmark        # 랭킹 조회 방식별 비교
 ```
 
-결과는 콘솔의 `BENCH|`로 시작하는 줄에 출력됩니다. 개선 전 API는 `dev`에 벤치마크 파일만 복사해 측정합니다.
+결과는 콘솔의 `BENCH|`로 시작하는 줄에 출력됩니다. 개선 전 API는 리팩토링 전 커밋에 벤치마크 파일만 복사해 측정합니다.
 
 ```bash
 B=src/test/java/com/nhnacademy/book_server/service/PopularBooksApiBenchmark.java
-git worktree add --detach ../book_server-before origin/dev
+git worktree add --detach ../book_server-before f88f613
 cp pom.xml ../book_server-before/ && cp $B ../book_server-before/$B
 cd ../book_server-before && mvn test -Dtest=PopularBooksApiBenchmark
 ```
