@@ -19,7 +19,6 @@
 | Frontend | HTML, CSS, JavaScript, Thymeleaf |
 | Backend | Java, Spring Boot, Spring Data JPA, JDBC |
 | Database | MySQL, Redis |
-| External API | 알라딘 Open API |
 | Collaboration | Git, GitHub |
 
 ## 3. 개인 기여 영역
@@ -28,7 +27,7 @@
 | --- | --- |
 | Frontend | 메인 페이지 신간 목록 및 도서 상세 페이지 |
 | Frontend | 도서 좋아요 및 관리자 도서 등록 화면 |
-| Backend | 도서 정보 조회 및 외부 API 연동 |
+| Backend | 도서 정보 조회  |
 | Backend | 주간 인기 도서 랭킹 시스템 |
 | Data Processing | 도서 자동 분류 및 카테고리 매핑 |
 | Data Processing | 대용량 도서 데이터 배치 처리 |
