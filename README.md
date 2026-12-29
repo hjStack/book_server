@@ -33,21 +33,8 @@
 | Data Processing | 도서 자동 분류 및 카테고리 매핑 |
 | Data Processing | 대용량 도서 데이터 배치 처리 |
 
-## 4. 주요 기여 코드
 
-### Frontend
-
-- [신간 도서 목록 및 상세 페이지 연결](https://github.com/nhnacademy-be12-high-five/front_server/commit/8fdbbc755712e9bd12662267fef2e2b83f27680a)
-- [도서 상세 페이지 좋아요 기능](https://github.com/nhnacademy-be12-high-five/front_server/commit/d66f91f0442b23873a5b03f8eda4a8a295fd5a54)
-- [관리자 도서 등록 및 ISBN 검색](https://github.com/nhnacademy-be12-high-five/front_server/commit/82c4cc633439aaedd50a82554c9b1abd1af2ce12)
-
-### Backend
-
-- [도서 서비스 및 인기 도서 랭킹](./src/main/java/com/nhnacademy/book_server/service/BookService.java)
-- [도서 카테고리 자동 분류](./src/main/java/com/nhnacademy/book_server/mapper/CategoryMapper.java)
-- [도서 조회 및 데이터 접근](./src/main/java/com/nhnacademy/book_server/repository/BookRepository.java)
-
-## 5. 개인 리팩토링
+## 4. 개인 리팩토링
 
 팀 프로젝트 종료 후 기존 구현의 성능과 안정성을 개선하기 위해
 개인 Fork 저장소에서 추가 리팩토링을 진행했습니다.
@@ -60,7 +47,7 @@
 - Redis 장애 상황에서의 서비스 가용성 개선
 - 단위 테스트 및 통합 테스트를 통한 데이터 정합성 검증
 
-## 6. 관련 저장소
+## 5. 관련 저장소
 
 | Repository | Description |
 | --- | --- |
