@@ -212,6 +212,17 @@ class BookRankingServiceTest {
         }
 
         @Test
+        @DisplayName("랭킹을 읽은 직후 다른 요청이 집계를 마쳤으면 빈 결과 대신 그 결과를 반환")
+        void builtRightAfterFirstRead() {
+            given(zSetOperations.reverseRange(WEEKLY_KEY, 0, 4)).willReturn(Set.of(), ordered("10"));
+            given(redisTemplate.hasKey(BUILT_KEY)).willReturn(true);
+
+            assertThat(rankingService.getWeeklyTopBookIds(5)).containsExactly(10L);
+
+            verifyNoUnion();
+        }
+
+        @Test
         @DisplayName("요청한 limit만큼만 Redis에서 조회")
         void limit() {
             given(zSetOperations.reverseRange(anyString(), anyLong(), anyLong())).willReturn(ordered("10"));
