@@ -8,6 +8,7 @@ import com.nhnacademy.book_server.entity.Book;
 import com.nhnacademy.book_server.exception.GlobalExceptionHandler;
 import com.nhnacademy.book_server.feign.OrderFeignClient;
 import com.nhnacademy.book_server.repository.BookRepository;
+import com.nhnacademy.book_server.service.category.CategoryMigrationService;
 import com.nhnacademy.book_server.service.search.ElasticService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DataJpaTest
 @ImportAutoConfiguration(RedisAutoConfiguration.class)
 @Import({UserBookController.class, GlobalExceptionHandler.class, BookService.class, BookRankingService.class,
-        CacheConfig.class, ClockConfig.class})
+        CategoryMigrationService.class, CacheConfig.class, ClockConfig.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Testcontainers
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)

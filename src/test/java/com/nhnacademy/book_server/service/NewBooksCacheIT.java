@@ -10,6 +10,7 @@ import com.nhnacademy.book_server.entity.Book;
 import com.nhnacademy.book_server.feign.OrderFeignClient;
 import com.nhnacademy.book_server.listener.BookCacheEventListener;
 import com.nhnacademy.book_server.repository.BookRepository;
+import com.nhnacademy.book_server.service.category.CategoryMigrationService;
 import com.nhnacademy.book_server.service.search.ElasticService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -47,7 +48,8 @@ import static org.mockito.Mockito.when;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ImportAutoConfiguration(RedisAutoConfiguration.class)
-@Import({BookService.class, CacheConfig.class, BookCacheEventListener.class})
+@Import({BookService.class, BookRankingService.class, CategoryMigrationService.class, CacheConfig.class,
+        BookCacheEventListener.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED) // 커밋 후 무효화를 검증하기 위해 테스트 트랜잭션 비활성화
 @Testcontainers
 class NewBooksCacheIT {

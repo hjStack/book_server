@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nhnacademy.book_server.dto.BookInfoDto;
 import com.nhnacademy.book_server.dto.BookResponse;
 import com.nhnacademy.book_server.dto.event.BookChangedEvent;
+import com.nhnacademy.book_server.dto.CategoryMigrationResult;
 import com.nhnacademy.book_server.dto.request.BookUpdateRequest;
 import com.nhnacademy.book_server.dto.response.GetBookResponse;
 import com.nhnacademy.book_server.entity.*;
@@ -13,6 +14,7 @@ import com.nhnacademy.book_server.feign.OrderFeignClient;
 import com.nhnacademy.book_server.mapper.CategoryMapper;
 import com.nhnacademy.book_server.repository.*;
 import com.nhnacademy.book_server.repository.review.ReviewRepository;
+import com.nhnacademy.book_server.service.category.CategoryMigrationService;
 import com.nhnacademy.book_server.service.search.ElasticService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -27,15 +29,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.jdbc.core.BatchPreparedStatementSetter;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.*;
@@ -72,7 +70,7 @@ public class BookService {
     @PersistenceContext
     private EntityManager em;
 
-    private final JdbcTemplate jdbcTemplate;
+    private final CategoryMigrationService categoryMigrationService;
 
     @Lazy
     @Autowired
@@ -456,81 +454,9 @@ public class BookService {
         }
     }
 
-    // 책과 카테고리 아이디로 매핑
+    // 카테고리가 없는 도서를 제목으로 분류해 일괄 매핑
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public synchronized void migrateCategories() {
-        log.info("============== [마이그레이션 시작] ==============");
-
-        // 1. 카테고리 맵 로딩
-        Map<Integer, Integer> categoryMap = categoryRepository.findAll().stream()
-                .collect(Collectors.toMap(Category::getCategoryId, Category::getCategoryId));
-        log.info("▶ 카테고리 로딩 완료 (총 {}개)", categoryMap.size());
-
-        int totalProcessed = 0;
-        int batchSize = 10;
-        Long lastId = 0L; // 커서 역할 (마지막으로 조회한 책 ID)
-
-        while (true) {
-            // [핵심] pageNumber 대신 lastId를 사용하여 다음 데이터를 가져옵니다.
-            // Repository에 findNextBatch 메서드가 필요합니다. (아래 참고)
-            PageRequest pageRequest = PageRequest.of(0, batchSize);
-            List<Book> targetBooks = bookRepository.findNextBatch(lastId, pageRequest);
-
-            if (targetBooks.isEmpty()) {
-                log.info("✅ 더 이상 처리할 도서가 없습니다. (총 {}권 매핑 완료)", totalProcessed);
-                break;
-            }
-
-            List<Object[]> batchArgs = new ArrayList<>();
-            List<BookCategory> bookCategories=new ArrayList<>();
-
-            for (Book book : targetBooks) {
-                Integer matchedId = CategoryMapper.findCategoryId(book.getTitle());
-
-
-                if (matchedId != null && categoryMap.containsKey(matchedId)) {
-                    batchArgs.add(new Object[]{book.getId(), matchedId});
-                }
-
-                int parentId = CategoryMapper.getParentId(matchedId);
-
-                if (parentId != 0 && categoryMap.containsKey(parentId)) {
-                    batchArgs.add(new Object[]{book.getId(), parentId});
-                }
-
-//                Integer childId=categoryRepository.findByChildId(matchedId);
-
-                // [핵심] 다음 조회를 위해 마지막 ID를 기억합니다.
-                lastId = book.getId();
-            }
-
-            // DB 저장 (트랜잭션 없이 JDBC 바로 실행 -> 자동 커밋됨)
-            if (!batchArgs.isEmpty()) {
-                try {
-                    String sql = "INSERT INTO book_category (book_id, category_id) VALUES (?, ?)";
-                    jdbcTemplate.batchUpdate(sql, new BatchPreparedStatementSetter() {
-                        @Override
-                        public void setValues(PreparedStatement ps, int i) throws SQLException {
-                            Object[] args = batchArgs.get(i);
-                            ps.setLong(1, (Long) args[0]);
-                            ps.setInt(2, (Integer) args[1]);
-                        }
-                        @Override
-                        public int getBatchSize() {
-                            return batchArgs.size();
-                        }
-                    });
-                    totalProcessed += batchArgs.size();
-                    log.info("▷ {}권 저장 성공! (마지막 ID: {}, 누적: {}권)", batchArgs.size(), lastId, totalProcessed);
-                } catch (Exception e) {
-                    log.error("❌ 저장 중 에러 발생 (계속 진행함): {}", e.getMessage());
-                }
-            } else {
-                // 매핑된 게 없어도 lastId가 갱신되었으므로 무한 루프에 빠지지 않습니다.
-                log.info("⚠️ 이번 배치({}권)에서는 매칭된 카테고리가 없습니다. (진행 중...)", targetBooks.size());
-            }
-        }
-
-        log.info("============== [마이그레이션 정상 종료] ==============");
+    public CategoryMigrationResult migrateCategories() {
+        return categoryMigrationService.migrate();
     }
 }

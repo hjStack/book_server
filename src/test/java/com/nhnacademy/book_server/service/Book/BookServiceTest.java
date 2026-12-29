@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nhnacademy.book_server.config.ClockConfig;
 import com.nhnacademy.book_server.dto.BookInfoDto;
 import com.nhnacademy.book_server.dto.BookResponse;
+import com.nhnacademy.book_server.dto.CategoryMigrationResult;
 import com.nhnacademy.book_server.dto.request.BookUpdateRequest;
 import com.nhnacademy.book_server.dto.response.GetBookResponse;
 import com.nhnacademy.book_server.entity.*;
@@ -17,6 +18,7 @@ import com.nhnacademy.book_server.exception.BusinessException;
 import com.nhnacademy.book_server.exception.ErrorCode;
 import com.nhnacademy.book_server.service.BookRankingService;
 import com.nhnacademy.book_server.service.BookService;
+import com.nhnacademy.book_server.service.category.CategoryMigrationService;
 import com.nhnacademy.book_server.service.search.ElasticService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,8 +37,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.ZSetOperations;
-import org.springframework.jdbc.core.BatchPreparedStatementSetter;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
@@ -72,9 +72,9 @@ class BookServiceTest {
     @Mock private BookCategoryRepository bookCategoryRepository;
     @Mock private OrderFeignClient orderFeignClient;
     @Mock private EntityManager em;
-    @Mock private JdbcTemplate jdbcTemplate;
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private Clock clock;
+    @Mock private CategoryMigrationService categoryMigrationService;
 
     // Redis Operations Mocking
     @Mock private ZSetOperations<String, String> zSetOperations;
@@ -457,31 +457,12 @@ class BookServiceTest {
     }
 
     @Test
-    @DisplayName("카테고리 마이그레이션 - 배치 업데이트 및 루프 확인")
+    @DisplayName("카테고리 마이그레이션 - 배치 서비스에 위임하고 결과를 반환")
     void migrateCategories_Success() {
-        // given
-        Category catIT = new Category(10, "IT", 1, 0);
-        given(categoryRepository.findAll()).willReturn(List.of(catIT));
+        CategoryMigrationResult result = new CategoryMigrationResult(3, 2, 1, 4, 0, 0, 0, 10);
+        given(categoryMigrationService.migrate()).willReturn(result);
 
-        Book book1 = Book.builder().id(100L).title("Java Book").build();
-        // 첫 루프: 책 1권 반환
-        given(bookRepository.findNextBatch(eq(0L), any(Pageable.class))).willReturn(List.of(book1));
-        // 둘째 루프: 빈 리스트 반환 (종료)
-        given(bookRepository.findNextBatch(eq(100L), any(Pageable.class))).willReturn(Collections.emptyList());
-
-        try (MockedStatic<CategoryMapper> mockedMapper = mockStatic(CategoryMapper.class)) {
-            mockedMapper.when(() -> CategoryMapper.findCategoryId("Java Book")).thenReturn(10);
-            mockedMapper.when(() -> CategoryMapper.getParentId(10)).thenReturn(0);
-
-            // when
-            bookService.migrateCategories();
-
-            // then
-            // JdbcTemplate이 실행되었는지 확인 (DB Insert 발생)
-            verify(jdbcTemplate, times(1)).batchUpdate(anyString(), any(BatchPreparedStatementSetter.class));
-            // 루프가 정확히 2번 돌았는지 확인
-            verify(bookRepository, times(2)).findNextBatch(anyLong(), any(Pageable.class));
-        }
+        assertThat(bookService.migrateCategories()).isEqualTo(result);
     }
 
     @Test
