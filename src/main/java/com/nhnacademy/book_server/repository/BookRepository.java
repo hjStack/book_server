@@ -1,5 +1,6 @@
 package com.nhnacademy.book_server.repository;
 
+import com.nhnacademy.book_server.dto.BookTitle;
 import com.nhnacademy.book_server.entity.Book;
 import com.nhnacademy.book_server.entity.BookCategory;
 import org.springframework.data.domain.Page;
@@ -57,11 +58,12 @@ public interface BookRepository extends JpaRepository<Book, Long> {
         Page<BookCategory> findBooksByCategory(@Param("categoryId") int categoryId, Pageable pageable);
 
 
-    @Query("SELECT b FROM Book b " +
+    // 카테고리가 없는 도서를 ID 순서로 조회 (커서 페이징)
+    @Query("SELECT new com.nhnacademy.book_server.dto.BookTitle(b.id, b.title) FROM Book b " +
             "WHERE b.id > :lastId " +
             "AND NOT EXISTS (SELECT bc FROM BookCategory bc WHERE bc.book = b) " +
             "ORDER BY b.id ASC")
-    List<Book> findNextBatch(@Param("lastId") Long lastId, Pageable pageable);
+    List<BookTitle> findNextBatch(@Param("lastId") Long lastId, Pageable pageable);
 
     List<Book> findByOrderBySalesVolumeDesc(Pageable pageable);
 }

@@ -2,11 +2,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nhnacademy.book_server.dto.BookResponse;
 import com.nhnacademy.book_server.entity.Book;
 import com.nhnacademy.book_server.entity.BookReviewAi;
-import com.nhnacademy.book_server.entity.Category;
 import com.nhnacademy.book_server.feign.OrderFeignClient;
 import com.nhnacademy.book_server.repository.*;
 import com.nhnacademy.book_server.repository.review.ReviewRepository;
 import com.nhnacademy.book_server.service.BookService;
+import com.nhnacademy.book_server.service.category.CategoryMigrationService;
 import com.nhnacademy.book_server.service.search.ElasticService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,10 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.jdbc.core.BatchPreparedStatementSetter;
-import org.springframework.jdbc.core.JdbcTemplate;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -45,7 +42,7 @@ class BookServiceTest {
     @Mock private OrderFeignClient orderFeignClient;
     @Mock private CategoryRepository categoryRepository;
     @Mock private BookCategoryRepository bookCategoryRepository;
-    @Mock private JdbcTemplate jdbcTemplate;
+    @Mock private CategoryMigrationService categoryMigrationService;
 
     @InjectMocks
     private BookService bookService;
@@ -66,35 +63,6 @@ class BookServiceTest {
         verify(bookReviewAiRepository).findByBook_Id(bookId);
         verify(reviewRepository).findByBookId(eq(bookId), any());
         verify(bookRepository, times(1)).deleteById(bookId);
-    }
-
-    @Test
-    @DisplayName("카테고리 마이그레이션 - 제목 기반 매칭 및 JDBC 배치 저장 검증")
-    void migrateCategories_Success() {
-        // given
-        // DB에 IT(10)와 IT대분류(3) 카테고리가 있다고 가정
-        Category itSub = mock(Category.class);
-        when(itSub.getCategoryId()).thenReturn(10);
-        Category itMain = mock(Category.class);
-        when(itMain.getCategoryId()).thenReturn(3);
-
-        when(categoryRepository.findAll()).thenReturn(List.of(itSub, itMain));
-
-        // 제목에 '자바'가 포함된 도서 (CategoryMapper에 의해 10번으로 매칭됨)
-        Book book = Book.builder().id(1L).title("맛있는 자바 프로그래밍").build();
-
-        // 반복문 탈출을 위해 첫 번째는 도서 반환, 두 번째는 빈 리스트 반환
-        when(bookRepository.findNextBatch(eq(0L), any())).thenReturn(List.of(book));
-        when(bookRepository.findNextBatch(eq(1L), any())).thenReturn(Collections.emptyList());
-
-        // when
-        bookService.migrateCategories();
-
-        // then
-        // 1. SQL이 실행되었는지 확인
-        verify(jdbcTemplate).batchUpdate(contains("INSERT INTO book_category"), any(BatchPreparedStatementSetter.class));
-        // 2. 루프가 정상적으로 돌았는지 확인
-        verify(bookRepository, times(2)).findNextBatch(anyLong(), any());
     }
 
     @Test
