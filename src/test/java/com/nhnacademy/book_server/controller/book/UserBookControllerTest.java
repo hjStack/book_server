@@ -131,14 +131,29 @@ class UserBookControllerTest {
     void getNewBooks() throws Exception {
         // given
         List<BookResponse> books = List.of(createTestBookResponse(10L));
-        given(bookService.getNewBooks()).willReturn(books);
+        given(bookService.getNewBooks(10)).willReturn(books);
 
         // when & then
         mockMvc.perform(get("/api/books/new")
+                        .param("size", "10")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.size()").value(1))
                 .andExpect(jsonPath("$[0].title").value("테스트 도서 10"));
+    }
+
+    @Test
+    @DisplayName("신간 도서 조회 - size를 생략하면 5, 유효하지 않으면 400 응답")
+    void getNewBooks_Size() throws Exception {
+        given(bookService.getNewBooks(5)).willReturn(List.of());
+        given(bookService.getNewBooks(0)).willThrow(new BusinessException(ErrorCode.INVALID_INPUT_VALUE));
+
+        mockMvc.perform(get("/api/books/new"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size()").value(0));
+        mockMvc.perform(get("/api/books/new").param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("C001"));
     }
 
     @Test

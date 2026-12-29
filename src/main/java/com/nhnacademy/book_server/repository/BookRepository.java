@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -33,10 +34,8 @@ public interface BookRepository extends JpaRepository<Book, Long> {
     @EntityGraph(attributePaths = {"bookAuthors", "bookAuthors.author"})
     Optional<Book> findById(Long id);
 
-    List<Book> findTop5ByPublishedDateBetweenOrderByIdAsc(String start,String end);
-
-    List<Book> findTop5ByOrderByIdDesc();
-    List<Book> findTop5ByOrderByIdAsc();
+    // 출판일 최신순, 같은 출판일이면 나중에 등록된 도서 우선
+    List<Book> findByPublishedDateInOrderByPublishedDateDescIdDesc(Collection<String> publishedDates, Pageable pageable);
 
     @Modifying(clearAutomatically = true)
     @Transactional

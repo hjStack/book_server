@@ -3,6 +3,7 @@ package com.nhnacademy.book_server.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nhnacademy.book_server.dto.BookInfoDto;
 import com.nhnacademy.book_server.dto.BookResponse;
+import com.nhnacademy.book_server.dto.event.BookChangedEvent;
 import com.nhnacademy.book_server.dto.request.BookUpdateRequest;
 import com.nhnacademy.book_server.dto.response.GetBookResponse;
 import com.nhnacademy.book_server.entity.*;
@@ -19,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
@@ -34,6 +36,7 @@ import org.springframework.util.StringUtils;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -59,6 +62,10 @@ public class BookService {
     private final OrderFeignClient orderFeignClient;
     private final CategoryRepository categoryRepository;
     private final BookCategoryRepository bookCategoryRepository;
+    private final ApplicationEventPublisher eventPublisher;
+    private final Clock clock;
+
+    private static final int MAX_NEW_BOOKS_SIZE = 100;
 
     private static final int MAX_RANKING_LIMIT = 100;
 
@@ -147,6 +154,8 @@ public class BookService {
             log.error("Elasticsearch 인덱싱 실패 (DB는 저장됨): {}", e.getMessage());
         }
 
+        eventPublisher.publishEvent(new BookChangedEvent(savedBook.getId()));
+
         return savedBook;
     }
 
@@ -206,18 +215,31 @@ public class BookService {
     // ----------------------------------------------------------------
     // 2. 신간 추천 (리팩토링)
     // ----------------------------------------------------------------
-    // key를 단순 문자열 'default'로 고정하여 하나의 리스트만 캐싱
-    @Cacheable(value = "newBooks", key = "'default'")
+    // 이달의 신간: 한국 시간 기준 이번 달 1일부터 오늘까지 출판된 도서를 최신순으로 조회
     @Transactional(readOnly = true)
-    public List<BookResponse> getNewBooks() {
-        log.info("캐시 없음! 신간 목록 DB 조회");
+    public List<BookResponse> getNewBooks(int size) {
+        if (size < 1) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        return self.getCachedNewBooks(LocalDate.now(clock), Math.min(size, MAX_NEW_BOOKS_SIZE));
+    }
 
-        LocalDate start = LocalDate.of(2020, 1, 1);
-        LocalDate end = LocalDate.of(2025, 12, 31);
+    // 기준 날짜가 키에 포함되므로 자정이 지나면 전날 목록이 재사용되지 않음
+    @Cacheable(value = "newBooks", key = "#today + ':' + #size")
+    @Transactional(readOnly = true)
+    public List<BookResponse> getCachedNewBooks(LocalDate today, int size) {
+        log.info("캐시 없음! 신간 목록 DB 조회 today={}, size={}", today, size);
 
-        List<Book> books = bookRepository.findTop5ByOrderByIdDesc();
+        // publishedDate는 문자열이고 형식이 섞여 있어(yyyyMMdd, yyyy, 2002-07-00 등)
+        // 범위 비교 대신 실제 존재하는 날짜(yyyy-MM-dd)와 정확히 일치하는 도서만 조회
+        List<String> publishedDates = today.withDayOfMonth(1)
+                .datesUntil(today.plusDays(1))
+                .map(LocalDate::toString)
+                .toList();
 
-        return books.stream()
+        return bookRepository
+                .findByPublishedDateInOrderByPublishedDateDescIdDesc(publishedDates, PageRequest.of(0, size))
+                .stream()
                 .map(BookResponse::from)
                 .collect(Collectors.toList());
     }
@@ -245,6 +267,7 @@ public class BookService {
         }
 
         redisTemplate.delete("bookDetail::" + id);
+        eventPublisher.publishEvent(new BookChangedEvent(id));
 
         try {
             elasticService.saveAll(List.of(BookResponse.from(book)));
@@ -270,6 +293,7 @@ public class BookService {
 
         bookRepository.deleteById(id);
         evictBookDetailCache(id);
+        eventPublisher.publishEvent(new BookChangedEvent(id));
         log.info("도서 삭제 완료 - ID: {}", id);
     }
 

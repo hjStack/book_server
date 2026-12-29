@@ -1,5 +1,6 @@
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nhnacademy.book_server.dto.BookResponse;
+import com.nhnacademy.book_server.dto.event.BookChangedEvent;
 import com.nhnacademy.book_server.entity.Book;
 import com.nhnacademy.book_server.entity.BookReviewAi;
 import com.nhnacademy.book_server.entity.Category;
@@ -15,11 +16,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.time.Clock;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +51,8 @@ class BookServiceTest {
     @Mock private CategoryRepository categoryRepository;
     @Mock private BookCategoryRepository bookCategoryRepository;
     @Mock private JdbcTemplate jdbcTemplate;
+    @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private Clock clock;
 
     @InjectMocks
     private BookService bookService;
@@ -69,6 +74,7 @@ class BookServiceTest {
         verify(reviewRepository).findByBookId(eq(bookId), any());
         verify(bookRepository, times(1)).deleteById(bookId);
         verify(redisTemplate).delete("bookDetail::" + bookId); // 삭제된 도서가 캐시로 조회되지 않도록 제거
+        verify(eventPublisher).publishEvent(new BookChangedEvent(bookId));
     }
 
     @Test
