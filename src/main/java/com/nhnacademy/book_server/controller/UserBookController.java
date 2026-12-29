@@ -50,7 +50,7 @@ public class UserBookController implements UserBookSwagger {
 
     @GetMapping("/books/new")
     public ResponseEntity<List<BookResponse>> getNewBooks(@RequestParam(defaultValue = "5") int size) {
-        List<BookResponse> books = bookService.getNewBooks();
+        List<BookResponse> books = bookService.getNewBooks(size);
         return ResponseEntity.ok(books);
     }
 

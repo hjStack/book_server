@@ -1,11 +1,14 @@
 package com.nhnacademy.book_server.service.Book;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nhnacademy.book_server.config.ClockConfig;
 import com.nhnacademy.book_server.dto.BookInfoDto;
 import com.nhnacademy.book_server.dto.BookResponse;
 import com.nhnacademy.book_server.dto.request.BookUpdateRequest;
 import com.nhnacademy.book_server.dto.response.GetBookResponse;
 import com.nhnacademy.book_server.entity.*;
+import com.nhnacademy.book_server.exception.BusinessException;
+import com.nhnacademy.book_server.exception.ErrorCode;
 import com.nhnacademy.book_server.feign.OrderFeignClient;
 import com.nhnacademy.book_server.mapper.CategoryMapper;
 import com.nhnacademy.book_server.repository.*;
@@ -21,6 +24,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -32,8 +36,10 @@ import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -64,6 +70,8 @@ class BookServiceTest {
     @Mock private OrderFeignClient orderFeignClient;
     @Mock private EntityManager em;
     @Mock private JdbcTemplate jdbcTemplate;
+    @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private Clock clock;
 
     // Redis Operations Mocking
     @Mock private ValueOperations<String, String> valueOperations;
@@ -187,15 +195,47 @@ class BookServiceTest {
     }
 
     @Test
-    @DisplayName("신간 도서 조회 (getNewBooks)")
-    void getNewBooks_Success() {
-        List<Book> books = List.of(Book.builder().id(1L).title("신간").build());
-        given(bookRepository.findTop5ByOrderByIdDesc()).willReturn(books);
+    @DisplayName("이달의 신간 조회 - 한국 시간 기준 이번 달 1일부터 오늘까지, 요청한 개수만 조회")
+    void getNewBooks_ThisMonthUntilToday() {
+        givenSeoulTime("2026-03-03T00:00:00"); // UTC로는 아직 3월 2일
+        given(bookRepository.findByPublishedDateInOrderByPublishedDateDescIdDesc(
+                List.of("2026-03-01", "2026-03-02", "2026-03-03"), PageRequest.of(0, 10)))
+                .willReturn(List.of(Book.builder().id(1L).title("신간").build()));
 
-        List<BookResponse> result = bookService.getNewBooks();
+        List<BookResponse> result = bookService.getNewBooks(10);
 
-        assertThat(result).hasSize(1);
-        assertThat(result.getFirst().title()).isEqualTo("신간");
+        assertThat(result).extracting(BookResponse::title).containsExactly("신간");
+    }
+
+    @Test
+    @DisplayName("이달의 신간 조회 - 1일에는 당일만 조회하고, 결과가 없으면 빈 리스트 반환")
+    void getNewBooks_FirstDayOfMonth_Empty() {
+        givenSeoulTime("2026-03-01T00:00:00");
+        given(bookRepository.findByPublishedDateInOrderByPublishedDateDescIdDesc(
+                List.of("2026-03-01"), PageRequest.of(0, 5))).willReturn(List.of());
+
+        assertThat(bookService.getNewBooks(5)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("이달의 신간 조회 - 1 미만의 size는 예외, 과도한 size는 최대 100으로 제한")
+    void getNewBooks_SizeValidation() {
+        for (int invalid : new int[]{0, -1}) {
+            BusinessException e = assertThrows(BusinessException.class, () -> bookService.getNewBooks(invalid));
+            assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        verifyNoInteractions(bookRepository);
+
+        givenSeoulTime("2026-03-01T12:00:00");
+        bookService.getNewBooks(Integer.MAX_VALUE);
+        verify(bookRepository).findByPublishedDateInOrderByPublishedDateDescIdDesc(
+                List.of("2026-03-01"), PageRequest.of(0, 100));
+    }
+
+    private void givenSeoulTime(String dateTime) {
+        given(clock.instant()).willReturn(
+                LocalDateTime.parse(dateTime).atZone(ClockConfig.SERVICE_ZONE).toInstant());
+        given(clock.getZone()).willReturn(ClockConfig.SERVICE_ZONE);
     }
 
     @Test

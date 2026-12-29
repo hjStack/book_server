@@ -8,8 +8,10 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.cache.BatchStrategies;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
@@ -24,6 +26,8 @@ import java.util.Map;
 @Slf4j
 public class CacheConfig implements CachingConfigurer {
 
+    private static final int SCAN_BATCH_SIZE = 1000;
+
     @Bean
     public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory) {
         RedisCacheConfiguration defaultConfig = RedisCacheConfiguration.defaultCacheConfig()
@@ -34,10 +38,14 @@ public class CacheConfig implements CachingConfigurer {
         Map<String, RedisCacheConfiguration> customConfigs = new HashMap<>();
 
         customConfigs.put("bookDetail", defaultConfig.entryTtl(Duration.ofHours(6)));
-        customConfigs.put("newBooks", defaultConfig.entryTtl(Duration.ofDays(1)));
+        customConfigs.put("newBooks", defaultConfig.entryTtl(Duration.ofHours(1)));
         customConfigs.put("bookReviews", defaultConfig.entryTtl(Duration.ofMinutes(15)));
 
-        return RedisCacheManager.builder(connectionFactory)
+        // 캐시 전체 비우기(allEntries)가 KEYS 명령으로 Redis를 막지 않도록 SCAN 사용
+        RedisCacheWriter cacheWriter = RedisCacheWriter.nonLockingRedisCacheWriter(
+                connectionFactory, BatchStrategies.scan(SCAN_BATCH_SIZE));
+
+        return RedisCacheManager.builder(cacheWriter)
                 .cacheDefaults(defaultConfig)
                 .withInitialCacheConfigurations(customConfigs)
                 .build();

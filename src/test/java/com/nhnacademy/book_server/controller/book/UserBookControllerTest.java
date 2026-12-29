@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nhnacademy.book_server.controller.UserBookController;
 import com.nhnacademy.book_server.dto.BookResponse;
 import com.nhnacademy.book_server.dto.response.GetBookResponse;
+import com.nhnacademy.book_server.exception.BusinessException;
+import com.nhnacademy.book_server.exception.ErrorCode;
 import com.nhnacademy.book_server.service.BookService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -115,14 +117,29 @@ class UserBookControllerTest {
     void getNewBooks() throws Exception {
         // given
         List<BookResponse> books = List.of(createTestBookResponse(10L));
-        given(bookService.getNewBooks()).willReturn(books);
+        given(bookService.getNewBooks(10)).willReturn(books);
 
         // when & then
         mockMvc.perform(get("/api/books/new")
+                        .param("size", "10")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.size()").value(1))
                 .andExpect(jsonPath("$[0].title").value("테스트 도서 10"));
+    }
+
+    @Test
+    @DisplayName("신간 도서 조회 - size를 생략하면 5, 유효하지 않으면 400 응답")
+    void getNewBooks_Size() throws Exception {
+        given(bookService.getNewBooks(5)).willReturn(List.of());
+        given(bookService.getNewBooks(0)).willThrow(new BusinessException(ErrorCode.INVALID_INPUT_VALUE));
+
+        mockMvc.perform(get("/api/books/new"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size()").value(0));
+        mockMvc.perform(get("/api/books/new").param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("C001"));
     }
 
     @Test
