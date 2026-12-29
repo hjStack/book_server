@@ -45,12 +45,21 @@
 - Cache Stampede 방지를 위한 동시성 제어
 - 사용자별 조회수 중복 집계 문제 개선
 - Redis 장애 상황에서의 서비스 가용성 개선
+- 출판일 기준 신간 조회와 캐시 무효화 개선
+- 카테고리 매핑 배치의 처리 속도와 안정성 개선
 - 단위 테스트 및 통합 테스트를 통한 데이터 정합성 검증
 
-### Redis 인기 도서 랭킹 리팩토링
+### 결과 요약
 
-- 브랜치: [`refactor/redis-book-ranking`](https://github.com/hjStack/book_server/tree/refactor/redis-book-ranking)
-- 변경 내역: [`dev`와 비교](https://github.com/hjStack/book_server/compare/dev...refactor/redis-book-ranking)
+| 작업 | 개선 전 | 개선 후 | 변경 내역 |
+| --- | ---: | ---: | --- |
+| 인기 도서 API 처리량 (동시 요청 50) | 155 req/s | **1,000 req/s** | [비교](https://github.com/hjStack/book_server/compare/f88f61369d0c0502421e4fe318b57d0cddc2884d...refactor/redis-book-ranking) |
+| 카테고리 매핑 배치 (도서 10,000권) | 2,170ms | **225ms** | [비교](https://github.com/hjStack/book_server/compare/f88f61369d0c0502421e4fe318b57d0cddc2884d...refactor/category-mapping-batch) |
+| 신간 목록 기준 | 등록 순서 (ID) | **이번 달 출판일** | [비교](https://github.com/hjStack/book_server/compare/f88f61369d0c0502421e4fe318b57d0cddc2884d...refactor/new-book-query) |
+
+세 작업은 모두 `dev`에 병합되어 있습니다. 측정 환경과 조건은 아래 각 항목에 있습니다.
+
+### Redis 인기 도서 랭킹 리팩토링
 
 | 문제 | 개선 |
 | --- | --- |
@@ -62,7 +71,7 @@
 
 주간 랭킹은 최대 10분 전의 집계 결과일 수 있습니다.
 
-#### 성능 측정 결과
+#### 랭킹 성능 측정 결과
 
 **인기 도서 API** (`GET /api/books/popular?size=10`, 3회 측정의 중앙값)
 
@@ -87,12 +96,12 @@
 - 개선 후 수치는 랭킹 캐시가 있는 상태에서 측정했습니다.
 - 부하 생성기와 서버, DB를 한 장비에서 실행했으므로 절대값보다 같은 조건의 전후 비교로 봐야 합니다.
 
-#### 재현 방법
+#### 랭킹 측정 재현 방법
 
 Java 21, Maven, Docker가 필요합니다. Redis와 MySQL은 Testcontainers가 자동으로 실행합니다.
 
 ```bash
-git clone -b refactor/redis-book-ranking https://github.com/hjStack/book_server.git
+git clone https://github.com/hjStack/book_server.git
 cd book_server
 
 mvn verify                                  # 단위 테스트 + 통합 테스트
@@ -100,14 +109,53 @@ mvn test -Dtest=PopularBooksApiBenchmark    # 인기 도서 API (개선 후)
 mvn test -Dtest=BookRankingBenchmark        # 랭킹 조회 방식별 비교
 ```
 
-결과는 콘솔의 `BENCH|`로 시작하는 줄에 출력됩니다. 개선 전 API는 `dev`에 벤치마크 파일만 복사해 측정합니다.
+결과는 콘솔의 `BENCH|`로 시작하는 줄에 출력됩니다. 개선 전 API는 리팩토링 전 커밋에 벤치마크 파일만 복사해 측정합니다.
 
 ```bash
 B=src/test/java/com/nhnacademy/book_server/service/PopularBooksApiBenchmark.java
-git worktree add --detach ../book_server-before origin/dev
+git worktree add --detach ../book_server-before f88f613
 cp pom.xml ../book_server-before/ && cp $B ../book_server-before/$B
 cd ../book_server-before && mvn test -Dtest=PopularBooksApiBenchmark
 ```
+
+### 카테고리 매핑 배치 리팩토링
+
+| 문제 | 개선 |
+| --- | --- |
+| 분류되지 않는 도서를 만나면 `NullPointerException`으로 중단 | 미분류로 집계하고 끝까지 처리 |
+| 도서 엔티티 전체를 10권씩 조회 | ID와 제목만 1,000권씩 커서 방식으로 조회 |
+| 10권마다 나누어 저장 | 1,000권 단위로 커밋하고 500건씩 배치 저장 |
+| 저장에 실패하면 로그만 남고 결과를 알 수 없음 | 페이지 단위로 롤백하고 실패·중복 건수를 결과로 반환 |
+| `brain`의 `ai`처럼 단어 일부가 일치해 오분류 | 영문은 단어 단위로 비교하고 확인된 오분류 단어를 제외 |
+
+#### 배치 성능 측정 결과
+
+분류 가능한 도서 10,000권, 저장된 매핑 17,967건, 3회 측정의 중앙값입니다.
+
+| 방식 | 소요 시간 | 처리량 (권/s) | INSERT문 |
+| --- | ---: | ---: | ---: |
+| 개선 전 (10권씩 조회·저장) | 2,170ms | 4,607 | 1,000 |
+| 한 건씩 INSERT (1,000권 조회) | 3,151ms | 3,173 | 17,967 |
+| **개선 후 (1,000권 조회, 500건 저장)** | **225ms** | **44,477** | **40** |
+
+- 측정 환경은 랭킹과 같으며 `rewriteBatchedStatements=true`로 측정했습니다.
+- 모든 방식의 저장 결과가 같은지 건수와 체크섬으로 확인합니다.
+- 개선 전 코드는 미분류 도서가 있으면 중단되므로, 비교에는 분류 가능한 도서만 사용했습니다.
+
+```bash
+mvn test -Dtest=CategoryMigrationBenchmark    # Docker 필요
+```
+
+### 이달의 신간 조회 리팩토링
+
+| 문제 | 개선 |
+| --- | --- |
+| 출판일과 상관없이 마지막에 등록된 5권을 반환 | 이번 달 1일부터 오늘까지 출판된 도서를 최신순으로 반환 |
+| `size` 파라미터를 무시 | 요청한 개수만큼 조회 (최대 100, 1 미만은 400 응답) |
+| 도서가 바뀌어도 최대 하루 동안 이전 목록 노출 | 등록·수정·삭제가 커밋된 뒤 캐시 무효화 |
+| 날짜가 바뀌어도 같은 캐시 키 사용 | 날짜와 `size`를 캐시 키에 포함 |
+
+날짜는 서버 타임존과 관계없이 한국 시간을 기준으로 계산합니다.
 
 ## 5. 관련 저장소
 
