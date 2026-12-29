@@ -95,8 +95,9 @@ public class BookRankingService {
         }
 
         // 빈 Sorted Set은 Redis에 저장되지 않으므로, 집계 완료 표시로 '데이터 없음'과 '캐시 없음'을 구분
+        // 위에서 읽은 직후 다른 요청이 집계를 마쳤을 수 있으므로 빈 결과로 단정하지 않고 다시 읽는다
         if (Boolean.TRUE.equals(redisTemplate.hasKey(builtKey))) {
-            return List.of();
+            return readTopBookIds(weeklyKey, limit);
         }
 
         rebuildWeeklyRanking(today, weeklyKey, builtKey);
